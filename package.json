@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "concurrently \"npm --workspace=server run dev\" \"npm --workspace=client run dev\"",
     "build": "npm --workspace=server run build && npm --workspace=client run build",
+    "start": "npm --workspace=server run start",
     "test": "npm --workspace=server run test",
     "typecheck": "npm --workspace=server run typecheck && npm --workspace=client run typecheck"
   },
