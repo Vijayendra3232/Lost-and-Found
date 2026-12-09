@@ -15,14 +15,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL?.trim() || '/api/v1';
 
 function buildAuthHeaders(user: ActiveUser | null): Record<string, string> {
   if (!user) return {};
-  if (user.authMode === 'firebase' && user.idToken) {
-    return { Authorization: `Bearer ${user.idToken}` };
-  }
-  return {
-    'x-demo-user-id': user.uid,
-    'x-demo-user-name': user.name,
-    'x-demo-user-email': user.email,
-  };
+  return { Authorization: `Bearer ${user.idToken}` };
 }
 
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {

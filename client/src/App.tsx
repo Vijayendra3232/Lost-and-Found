@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import type {
   ActiveUser,
   AppView,
-  DemoAccount,
   InAppNotification,
   ItemCategory,
   PublicMatchDTO,
@@ -12,9 +11,9 @@ import type {
   ReportType,
 } from './types/api';
 import {
-  DEMO_ACCOUNTS,
   signInWithGoogleFirebase,
   signOutFirebase,
+  subscribeToAuthChanges,
 } from './services/firebase';
 import {
   fetchMatches,
@@ -30,12 +29,7 @@ import { MatchesView } from './components/MatchesView';
 import { VerificationView } from './components/VerificationView';
 
 export function App() {
-  const [user, setUser] = useState<ActiveUser | null>({
-    uid: DEMO_ACCOUNTS[0].uid,
-    name: DEMO_ACCOUNTS[0].name,
-    email: DEMO_ACCOUNTS[0].email,
-    authMode: 'demo',
-  });
+  const [user, setUser] = useState<ActiveUser | null>(null);
 
   const [activeView, setActiveView] = useState<AppView>('explore');
   const [reportInitialType, setReportInitialType] = useState<ReportType>('lost');
@@ -86,20 +80,15 @@ export function App() {
   }, [filterScope, filterType, filterCategory, searchQuery, user]);
 
   useEffect(() => {
+    return subscribeToAuthChanges(setUser);
+  }, []);
+
+  useEffect(() => {
     void loadBoard();
   }, [loadBoard]);
 
-  const handleSelectDemoUser = (acct: DemoAccount) => {
-    setUser({
-      uid: acct.uid,
-      name: acct.name,
-      email: acct.email,
-      authMode: 'demo',
-    });
-    setStatusNotice(`Switched active account to ${acct.name}.`);
-  };
-
   const handleGoogleSignIn = async () => {
+    setErrorNotice(null);
     try {
       const signedIn = await signInWithGoogleFirebase();
       setUser(signedIn);
@@ -114,14 +103,14 @@ export function App() {
     setUser(null);
     setRecoveries([]);
     setNotifications([]);
-    setStatusNotice('Signed out. Select a Demo Account or sign in to submit or verify items.');
+    setStatusNotice('Signed out. Sign in with Google to submit or verify items.');
   };
 
   const handleReportCreated = (report: PublicReportDTO, newMatches: PublicMatchDTO[]) => {
     setStatusNotice(
       newMatches.length > 0
-        ? `Submitted "${report.title}" (${report.scope}). Matching engine found ${newMatches.length} candidate(s).`
-        : `Submitted "${report.title}" (${report.scope}). Semantic embedding generated once.`,
+        ? `Submitted "${report.title}". Found ${newMatches.length} potential match(es).`
+        : `Submitted "${report.title}". Your report is now live for matching.`,
     );
     if (newMatches.length > 0) {
       setSelectedMatchId(newMatches[0].id);
@@ -143,13 +132,13 @@ export function App() {
     }
 
     if (recovery?.status === 'COMPLETED') {
-      setStatusNotice('6-digit handover OTP confirmed. Case marked RESOLVED.');
+      setStatusNotice('6-digit handover OTP confirmed. Item recovery is complete.');
       void loadBoard();
     } else if (updated.status === 'VERIFIED') {
-      setStatusNotice('Ownership verified! 6-digit handover OTP generated for safe-zone meetup.');
+      setStatusNotice('Ownership verified! Your 6-digit handover code is ready.');
       void loadBoard();
     } else if (updated.status !== 'CHALLENGE_ISSUED' && updated.status !== 'PENDING') {
-      setStatusNotice(`Verification ended with status ${updated.status} (1/1 attempt used).`);
+      setStatusNotice('Verification attempt completed. View the result in the panel below.');
       void loadBoard();
     }
   };
@@ -168,10 +157,10 @@ export function App() {
   ).length;
 
   return (
-    <div className="min-h-screen bg-white text-[#0F172A]">
+    <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-[#0F172A]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:border-2 focus:border-white focus:bg-[#0F172A] focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#1D4ED8] focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
       >
         Skip to main content
       </a>
@@ -182,22 +171,21 @@ export function App() {
         unreadNotificationsCount={unreadNotificationsCount}
         pendingMatchesCount={pendingMatchesCount}
         user={user}
-        onSelectDemoUser={handleSelectDemoUser}
         onGoogleSignIn={handleGoogleSignIn}
         onSignOut={handleSignOut}
       />
 
-      <main id="main-content" className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
-        <div aria-live="polite" className="space-y-2">
+      <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 space-y-6 p-6">
+        <div role="status" aria-live="polite" className="space-y-3">
           {statusNotice && (
-            <div className="rounded-md border-2 border-[#0F172A] bg-slate-100 px-4 py-2.5 text-sm font-bold text-[#0F172A]">
+            <div className="surface-card rounded-lg border-l-4 border-l-[#1D4ED8] px-4 py-3 text-base font-medium text-[#0F172A]">
               {statusNotice}
             </div>
           )}
           {errorNotice && (
             <div
               role="alert"
-              className="rounded-md border-2 border-red-800 bg-red-50 px-4 py-2.5 text-sm font-bold text-red-950"
+              className="rounded-lg border border-[#B91C1C] bg-white px-4 py-3 text-base font-semibold text-[#B91C1C] shadow-[0_1px_2px_#0F172A14]"
             >
               {errorNotice}
             </div>
@@ -223,6 +211,7 @@ export function App() {
               setReportInitialType(type);
               setActiveView('report');
             }}
+            onGoToMatches={() => setActiveView('matches')}
           />
         )}
 
@@ -264,8 +253,8 @@ export function App() {
         )}
       </main>
 
-      <footer className="mt-12 border-t-2 border-[#0F172A] bg-white py-5 text-center text-xs font-semibold text-slate-700">
-        Lost &amp; Found Detective • Privacy-Safe Matching &amp; Verified Recovery
+      <footer className="border-t border-[#CBD5E1] bg-white py-6 text-center text-sm font-medium text-[#334155]">
+        Lost &amp; Found Detective — Privacy-First Item Recovery
       </footer>
     </div>
   );

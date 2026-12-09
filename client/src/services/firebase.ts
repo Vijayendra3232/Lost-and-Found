@@ -2,11 +2,13 @@ import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  onIdTokenChanged,
   signInWithPopup,
   signOut,
   type Auth,
+  type User,
 } from 'firebase/auth';
-import type { ActiveUser, DemoAccount } from '../types/api';
+import type { ActiveUser } from '../types/api';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY?.trim() || '',
@@ -34,21 +36,43 @@ export function getFirebaseAuthClient(): Auth | null {
   return authInstance;
 }
 
+async function toActiveUser(fbUser: User): Promise<ActiveUser> {
+  const idToken = await fbUser.getIdToken();
+  return {
+    uid: fbUser.uid,
+    name: fbUser.displayName || fbUser.email || 'Google User',
+    email: fbUser.email || `${fbUser.uid}@google.local`,
+    idToken,
+  };
+}
+
+export function subscribeToAuthChanges(onChange: (user: ActiveUser | null) => void): () => void {
+  const auth = getFirebaseAuthClient();
+  if (!auth) {
+    onChange(null);
+    return () => {};
+  }
+  return onIdTokenChanged(auth, (fbUser) => {
+    if (!fbUser) {
+      onChange(null);
+      return;
+    }
+    void toActiveUser(fbUser)
+      .then(onChange)
+      .catch(() => onChange(null));
+  });
+}
+
 export async function signInWithGoogleFirebase(): Promise<ActiveUser> {
   const auth = getFirebaseAuthClient();
   if (!auth) {
-    throw new Error('Firebase Auth is not configured in environment variables.');
+    throw new Error(
+      'Firebase Auth is not configured. Add VITE_FIREBASE_* keys to your .env file.',
+    );
   }
   const provider = new GoogleAuthProvider();
   const cred = await signInWithPopup(auth, provider);
-  const idToken = await cred.user.getIdToken();
-  return {
-    uid: cred.user.uid,
-    name: cred.user.displayName || cred.user.email || 'Google User',
-    email: cred.user.email || `${cred.user.uid}@google.local`,
-    authMode: 'firebase',
-    idToken,
-  };
+  return toActiveUser(cred.user);
 }
 
 export async function signOutFirebase(): Promise<void> {
@@ -57,18 +81,3 @@ export async function signOutFirebase(): Promise<void> {
     await signOut(auth);
   }
 }
-
-export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
-  {
-    uid: 'demo-owner-alex',
-    name: 'Alex Rivera (Owner)',
-    email: 'alex.owner@demo.local',
-    roleLabel: 'Owner / Claimant',
-  },
-  {
-    uid: 'demo-finder-sam',
-    name: 'Sam Chen (Finder)',
-    email: 'sam.finder@demo.local',
-    roleLabel: 'Finder / Reporter',
-  },
-];

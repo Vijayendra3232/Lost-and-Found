@@ -48,11 +48,7 @@ function buildAgentTimeline(
     match.status === 'NEEDS_MORE_INFO';
 
   const challengeState: TimelineStep['state'] =
-    match.status === 'PENDING'
-      ? 'active'
-      : match.status === 'CHALLENGE_ISSUED'
-        ? 'active'
-        : 'done';
+    match.status === 'PENDING' || match.status === 'CHALLENGE_ISSUED' ? 'active' : 'done';
 
   let verdictState: TimelineStep['state'] = 'pending';
   if (match.status === 'VERIFIED') verdictState = 'done';
@@ -73,62 +69,53 @@ function buildAgentTimeline(
   return [
     {
       id: 'intake',
-      title: '1. Gemini Vision & Privacy Redaction',
-      detail:
-        'Generated public summary & tags; sealed confidential privateTraits and found-item image on server.',
-      state: 'done',
-    },
-    {
-      id: 'embedding',
-      title: '2. Vector Embedding Computed',
-      detail: 'Persisted semantic embedding vector once on report creation.',
+      title: '1. Item Analyzed & Private Details Sealed',
+      detail: 'Public summary created while hidden traits and found-item photos stay locked.',
       state: 'done',
     },
     {
       id: 'matching',
-      title: '3. Scope-Isolated Matching Engine',
-      detail: `Matched within ${match.scope} scope (Semantic ${Math.round(match.scoreBreakdown.semantic)}%, Location ${Math.round(match.scoreBreakdown.geo)}%, Time ${Math.round(match.scoreBreakdown.temporal)}%).`,
+      title: '2. AI Matched Reports',
+      detail: `Matched within ${match.scope === 'COLLEGE' ? 'My College' : 'Public City'} (${Math.round(match.score)}% Match).`,
       state: 'done',
     },
     {
       id: 'notify',
-      title: '4. Candidate Match Notification',
+      title: '3. Alert Sent',
       detail: hasNotification
-        ? 'In-app match notification delivered to claimant.'
-        : 'Match candidate indexed and ready for claimant review.',
+        ? 'Notification delivered to the item owner.'
+        : 'Match is ready for ownership verification.',
       state: hasNotification ? 'done' : 'active',
     },
     {
       id: 'challenge',
-      title: '5. Detective Challenge Generation',
+      title: '4. Ownership Questions',
       detail:
         match.status === 'PENDING'
-          ? 'Ready to generate 2–3 non-leading questions from hidden traits.'
-          : `Issued ${match.challengeQuestions.length} non-leading ownership question(s).`,
+          ? 'Ready to ask non-leading questions based on hidden details.'
+          : `Asked ${match.challengeQuestions.length} verification question(s).`,
       state: challengeState,
     },
     {
       id: 'verdict',
-      title: '6. AI Verdict & Safe-Zone OTP',
+      title: '5. AI Ownership Check',
       detail:
         match.status === 'VERIFIED'
-          ? recovery?.status === 'COMPLETED'
-            ? 'Ownership verified and 6-digit handover OTP confirmed.'
-            : 'Ownership verified; 6-digit handover OTP awaiting in-person meetup.'
+          ? 'Ownership verified! 6-digit handover OTP created.'
           : match.status === 'ESCALATE' || match.status === 'NEEDS_MORE_INFO'
-            ? `Flagged (${match.status}) for admin review — 1/1 attempt used.`
+            ? 'Flagged for admin review (1/1 attempt used).'
             : match.status === 'REJECTED'
-              ? 'Claim rejected (1/1 attempt used); hidden details remain sealed.'
-              : 'Awaiting claimant 1-attempt response.',
+              ? 'Answers did not match; hidden details stay locked.'
+              : 'Waiting for your 1-attempt verification answer.',
       state: verdictState,
     },
     {
       id: 'handover',
-      title: '7. Physical Recovery & Case Closure',
+      title: '6. Safe Handover with OTP',
       detail:
         recovery?.status === 'COMPLETED'
-          ? `Confirmed at ${recovery.confirmedAt ?? 'handover'} — reports marked RESOLVED.`
-          : 'Confirm 6-digit OTP at a safe public handover zone to resolve case.',
+          ? '6-digit OTP confirmed and item returned.'
+          : 'Meet at a safe public spot and confirm the 6-digit OTP.',
       state: handoverState,
     },
   ];
@@ -148,24 +135,57 @@ function ScoreBar({
   const pct = Math.max(0, Math.min(100, Math.round(value)));
   const weightPct = Math.round(weight * 100);
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-xs font-bold text-[#0F172A]">
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-sm font-semibold text-[#0F172A]">
         <span>
-          {label} <span className="font-medium text-slate-700">(weight {weightPct}%)</span>
+          {label} <span className="font-normal text-[#334155]">({weightPct}% weight)</span>
         </span>
         <span>{pct}%</span>
       </div>
       <div
         role="progressbar"
-        aria-label={`${label} score`}
+        aria-label={label}
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="h-3 w-full overflow-hidden rounded border border-slate-400 bg-slate-200"
+        className="h-3 w-full overflow-hidden rounded-full border border-[#CBD5E1] bg-[#F8FAFC]"
       >
         <div className={`h-full ${barColorClass}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
+  );
+}
+
+function renderMatchStatusBadge(match: PublicMatchDTO) {
+  if (match.status === 'VERIFIED') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md bg-[#047857] px-2.5 py-1 text-xs font-bold text-white">
+        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+        Verified
+      </span>
+    );
+  }
+  if (match.status === 'REJECTED') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md bg-[#B91C1C] px-2.5 py-1 text-xs font-bold text-white">
+        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+        Rejected
+      </span>
+    );
+  }
+  if (match.status === 'ESCALATE' || match.status === 'NEEDS_MORE_INFO') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md bg-[#92400E] px-2.5 py-1 text-xs font-bold text-white">
+        <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+        Needs Review
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 rounded-md bg-[#92400E] px-2.5 py-1 text-xs font-bold text-white">
+      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+      Pending ({match.attemptsRemaining}/1 try left)
+    </span>
   );
 }
 
@@ -204,98 +224,97 @@ export function MatchesView({
 
   return (
     <section aria-labelledby="matches-heading" className="space-y-6">
-      {/* Notifications Panel */}
-      <section
-        aria-labelledby="notifications-heading"
-        className="rounded-lg border-2 border-[#0F172A] bg-white p-5"
-      >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 pb-3">
+      {/* Unread & Recent Notifications */}
+      <section aria-labelledby="notifications-heading" className="surface-card rounded-lg p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#CBD5E1] pb-3">
           <h2
             id="notifications-heading"
-            className="flex items-center gap-2 text-lg font-bold text-[#0F172A]"
+            className="flex items-center gap-2 text-xl font-bold text-[#0F172A]"
           >
-            <Bell className="h-5 w-5 text-[#0F172A]" aria-hidden="true" />
-            In-App Notifications
+            <Bell className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
+            Notifications
           </h2>
           <span
-            className={`rounded px-2.5 py-0.5 text-xs font-bold ${
-              unreadCount > 0 ? 'bg-amber-800 text-white' : 'bg-slate-200 text-[#0F172A]'
+            className={`rounded-md px-3 py-1 text-xs font-bold text-white ${
+              unreadCount > 0 ? 'bg-[#92400E]' : 'bg-[#0F172A]'
             }`}
           >
             {unreadCount} unread
           </span>
         </div>
 
-        {!user ? (
-          <p className="text-sm text-slate-700">
-            Select an Active Account in the header to view your match and handover notifications.
-          </p>
-        ) : notifications.length === 0 ? (
-          <p className="text-sm text-slate-700">
-            No notifications yet. Notifications appear automatically when matches or handover OTPs
-            are generated.
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {notifications.slice(0, 6).map((n) => (
-              <li
-                key={n.id}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-md border-2 px-3.5 py-2.5 text-sm ${
-                  n.read
-                    ? 'border-slate-300 bg-slate-50 text-slate-700'
-                    : 'border-[#0F172A] bg-white text-[#0F172A]'
-                }`}
-              >
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!n.read && (
-                      <span className="rounded bg-amber-800 px-2 py-0.5 text-[11px] font-bold uppercase text-white">
-                        New
-                      </span>
-                    )}
-                    <span className="font-bold text-[#0F172A]">{n.title}</span>
+        <div aria-live="polite">
+          {!user ? (
+            <p className="text-base text-[#334155]">
+              Sign in or select an account in the header to view your match and handover alerts.
+            </p>
+          ) : notifications.length === 0 ? (
+            <p className="text-base text-[#334155]">
+              No notifications yet. Alerts appear here when a matching item or handover code is
+              ready.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {notifications.slice(0, 6).map((n) => (
+                <li
+                  key={n.id}
+                  className={`flex flex-wrap items-center justify-between gap-4 rounded-lg border p-4 ${
+                    n.read
+                      ? 'border-[#CBD5E1] bg-[#F8FAFC] text-[#334155]'
+                      : 'border-[#1D4ED8] bg-white text-[#0F172A]'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!n.read && (
+                        <span className="rounded bg-[#92400E] px-2 py-0.5 text-xs font-bold uppercase text-white">
+                          Unread
+                        </span>
+                      )}
+                      <span className="text-base font-bold text-[#0F172A]">{n.title}</span>
+                    </div>
+                    <p className="text-sm text-[#334155]">{n.message}</p>
                   </div>
-                  <p className="text-xs text-slate-700">{n.message}</p>
-                </div>
 
-                {!n.read && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void onMarkNotificationRead(n.id);
-                    }}
-                    className="rounded border-2 border-[#0F172A] bg-white px-3 py-1 text-xs font-bold text-[#0F172A] hover:bg-slate-100"
-                  >
-                    Mark read
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                  {!n.read && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void onMarkNotificationRead(n.id);
+                      }}
+                      className="rounded-lg bg-[#1D4ED8] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#1E40AF]"
+                    >
+                      Mark as Read
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
-      {/* Candidate Matches + Map Zone + Live Agent Timeline */}
+      {/* Candidate Matches + Approximate Zone + Activity Timeline */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-7">
-          <div className="rounded-lg border-2 border-[#0F172A] bg-white p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 pb-3">
+        <div className="space-y-6 lg:col-span-7">
+          <div className="surface-card rounded-lg p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#CBD5E1] pb-3">
               <h2
                 id="matches-heading"
-                className="flex items-center gap-2 text-lg font-bold text-[#0F172A]"
+                className="flex items-center gap-2 text-xl font-bold text-[#0F172A]"
               >
-                <Sparkles className="h-5 w-5 text-[#0F172A]" aria-hidden="true" />
-                Candidate Matches ({matches.length})
+                <Sparkles className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
+                Possible Matches ({matches.length})
               </h2>
-              <span className="rounded bg-[#0F172A] px-2.5 py-1 text-xs font-bold text-white">
-                Strict 1-Attempt Cap
+              <span className="rounded-md bg-[#0F172A] px-3 py-1 text-xs font-bold text-white">
+                1 Attempt Per Match
               </span>
             </div>
 
             {matches.length === 0 ? (
-              <p className="rounded-md border border-slate-300 bg-slate-50 p-4 text-sm text-slate-700">
-                No candidate matches above threshold yet. Submit a Lost or Found report to run
-                scope-isolated matching.
+              <p className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-4 text-base text-[#334155]">
+                No matches found yet. Submit a Lost or Found report to compare against existing
+                items.
               </p>
             ) : (
               <div className="space-y-4">
@@ -304,51 +323,25 @@ export function MatchesView({
                   return (
                     <article
                       key={match.id}
-                      className={`rounded-lg border-2 p-4 ${
+                      className={`rounded-lg border p-6 ${
                         isSelected
-                          ? 'border-[#0F172A] bg-slate-50'
-                          : 'border-slate-300 bg-white'
+                          ? 'border-[#1D4ED8] bg-[#F8FAFC]'
+                          : 'border-[#CBD5E1] bg-white'
                       }`}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded bg-[#0F172A] px-2.5 py-0.5 text-xs font-bold text-white">
-                              Match Score {Math.round(match.score)} / 100
+                            <span className="rounded-md bg-[#1D4ED8] px-3 py-1 text-sm font-bold text-white">
+                              {Math.round(match.score)}% Match
                             </span>
-                            <span className="rounded border border-slate-500 bg-white px-2 py-0.5 text-xs font-bold text-[#0F172A]">
-                              {match.scope}
+                            <span className="rounded-md bg-[#0F172A] px-2.5 py-1 text-xs font-bold text-white">
+                              {match.scope === 'COLLEGE' ? 'My College' : 'Public City'}
                             </span>
-
-                            {match.status === 'VERIFIED' && (
-                              <span className="inline-flex items-center gap-1 rounded bg-emerald-800 px-2.5 py-0.5 text-xs font-bold text-white">
-                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                VERIFIED
-                              </span>
-                            )}
-                            {(match.status === 'ESCALATE' ||
-                              match.status === 'NEEDS_MORE_INFO') && (
-                              <span className="inline-flex items-center gap-1 rounded bg-amber-800 px-2.5 py-0.5 text-xs font-bold text-white">
-                                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                                {match.status}
-                              </span>
-                            )}
-                            {match.status === 'REJECTED' && (
-                              <span className="inline-flex items-center gap-1 rounded bg-red-800 px-2.5 py-0.5 text-xs font-bold text-white">
-                                <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                                REJECTED
-                              </span>
-                            )}
-                            {(match.status === 'PENDING' ||
-                              match.status === 'CHALLENGE_ISSUED') && (
-                              <span className="inline-flex items-center gap-1 rounded border border-[#0F172A] bg-slate-200 px-2.5 py-0.5 text-xs font-bold text-[#0F172A]">
-                                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                                {match.status} ({match.attemptsRemaining}/1 attempt left)
-                              </span>
-                            )}
+                            {renderMatchStatusBadge(match)}
                           </div>
 
-                          <h3 className="text-base font-bold text-[#0F172A]">
+                          <h3 className="text-lg font-bold text-[#0F172A]">
                             {match.lostReport?.title || 'Lost Item'} ↔{' '}
                             {match.foundReport?.title || 'Found Item'}
                           </h3>
@@ -359,46 +352,45 @@ export function MatchesView({
                             type="button"
                             onClick={() => onSelectMatch(match.id)}
                             aria-pressed={isSelected}
-                            className={`rounded-md border-2 px-3 py-1.5 text-xs font-bold ${
+                            className={`rounded-lg px-3.5 py-2 text-sm font-semibold ${
                               isSelected
-                                ? 'border-[#0F172A] bg-[#0F172A] text-white'
-                                : 'border-slate-400 bg-white text-[#0F172A] hover:bg-slate-100'
+                                ? 'bg-[#0F172A] text-white'
+                                : 'border border-[#64748B] bg-white text-[#0F172A] hover:bg-slate-100'
                             }`}
                           >
-                            {isSelected ? 'Inspecting' : 'Inspect Match'}
+                            {isSelected ? 'Viewing Details' : 'Select Match'}
                           </button>
                           <button
                             type="button"
                             onClick={() => onOpenVerification(match)}
-                            className="inline-flex items-center gap-1.5 rounded-md border-2 border-[#0F172A] bg-[#0F172A] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1E40AF]"
                           >
                             {match.status === 'PENDING' || match.status === 'CHALLENGE_ISSUED'
-                              ? 'Open Verification'
-                              : 'View Recovery / OTP'}
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              ? 'Verify Ownership'
+                              : 'View Result / OTP'}
+                            <ArrowRight className="h-4 w-4" aria-hidden="true" />
                           </button>
                         </div>
                       </div>
 
-                      {/* Score Breakdown Bars */}
-                      <div className="mt-4 space-y-2.5 rounded-md border border-slate-300 bg-white p-3">
+                      <div className="mt-5 space-y-3 rounded-lg border border-[#CBD5E1] bg-white p-4">
                         <ScoreBar
-                          label="Semantic Similarity"
+                          label="Photo & Description Match"
                           value={match.scoreBreakdown.semantic}
                           weight={match.scoreBreakdown.weightsUsed.semantic}
-                          barColorClass="bg-[#0F172A]"
+                          barColorClass="bg-[#1D4ED8]"
                         />
                         <ScoreBar
-                          label="Location Proximity"
+                          label="Location Closeness"
                           value={match.scoreBreakdown.geo}
                           weight={match.scoreBreakdown.weightsUsed.geo}
-                          barColorClass="bg-emerald-800"
+                          barColorClass="bg-[#047857]"
                         />
                         <ScoreBar
-                          label="Time Plausibility"
+                          label="Time Match"
                           value={match.scoreBreakdown.temporal}
                           weight={match.scoreBreakdown.weightsUsed.temporal}
-                          barColorClass="bg-amber-800"
+                          barColorClass="bg-[#92400E]"
                         />
                       </div>
                     </article>
@@ -409,104 +401,94 @@ export function MatchesView({
           </div>
         </div>
 
-        {/* Right Column: Approximate Map Zone + Live Agent Activity Timeline */}
+        {/* Right Column: Approximate Zone + Agent Activity Timeline */}
         <div className="space-y-6 lg:col-span-5">
-          <section
-            aria-labelledby="approx-zone-heading"
-            className="rounded-lg border-2 border-[#0F172A] bg-white p-5"
-          >
+          <section aria-labelledby="approx-zone-heading" className="surface-card rounded-lg p-6">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2
                 id="approx-zone-heading"
-                className="flex items-center gap-2 text-base font-bold text-[#0F172A]"
+                className="flex items-center gap-2 text-lg font-bold text-[#0F172A]"
               >
-                <MapPin className="h-4 w-4" aria-hidden="true" />
+                <MapPin className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
                 Approximate Map Zone
               </h2>
-              <span className="rounded bg-[#0F172A] px-2 py-0.5 text-xs font-bold text-white">
-                ~450m Privacy Grid
+              <span className="rounded-md bg-[#0F172A] px-2.5 py-1 text-xs font-bold text-white">
+                ~450m Area
               </span>
             </div>
 
             <MapPicker mode="zones" lat={37.82} lng={-122.34} reports={mapReports} />
 
             {selectedMatch && (
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div className="rounded border border-slate-300 bg-slate-50 p-2.5 text-xs">
-                  <p className="font-bold uppercase text-red-800">Lost Zone</p>
-                  <p className="font-semibold text-[#0F172A]">
-                    {selectedMatch.lostReport?.approximateLocation?.zoneLabel || 'Location omitted'}
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3 text-sm">
+                  <p className="text-xs font-bold uppercase text-[#B91C1C]">Lost Area</p>
+                  <p className="mt-0.5 font-semibold text-[#0F172A]">
+                    {selectedMatch.lostReport?.approximateLocation?.zoneLabel || 'Area omitted'}
                   </p>
                 </div>
-                <div className="rounded border border-slate-300 bg-slate-50 p-2.5 text-xs">
-                  <p className="font-bold uppercase text-emerald-800">Found Zone</p>
-                  <p className="font-semibold text-[#0F172A]">
-                    {selectedMatch.foundReport?.approximateLocation?.zoneLabel || 'Location omitted'}
+                <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3 text-sm">
+                  <p className="text-xs font-bold uppercase text-[#047857]">Found Area</p>
+                  <p className="mt-0.5 font-semibold text-[#0F172A]">
+                    {selectedMatch.foundReport?.approximateLocation?.zoneLabel || 'Area omitted'}
                   </p>
                 </div>
               </div>
             )}
           </section>
 
-          <section
-            aria-labelledby="agent-timeline-heading"
-            className="rounded-lg border-2 border-[#0F172A] bg-white p-5"
-          >
-            <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-300 pb-3">
+          <section aria-labelledby="agent-timeline-heading" className="surface-card rounded-lg p-6">
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-[#CBD5E1] pb-3">
               <h2
                 id="agent-timeline-heading"
-                className="flex items-center gap-2 text-base font-bold text-[#0F172A]"
+                className="flex items-center gap-2 text-lg font-bold text-[#0F172A]"
               >
-                <Activity className="h-4 w-4" aria-hidden="true" />
-                Live Agent Activity Timeline
+                <Activity className="h-5 w-5 text-[#1D4ED8]" aria-hidden="true" />
+                Agent Activity Timeline
               </h2>
-              {selectedMatch && (
-                <span className="rounded border border-slate-400 bg-slate-100 px-2 py-0.5 text-xs font-bold text-[#0F172A]">
-                  {selectedMatch.status}
-                </span>
-              )}
+              {selectedMatch && renderMatchStatusBadge(selectedMatch)}
             </div>
 
             {!selectedMatch ? (
-              <p className="text-sm text-slate-700">
-                Select or generate a match to inspect each autonomous Detective step.
+              <p className="text-base text-[#334155]">
+                Select a match to see the step-by-step verification timeline.
               </p>
             ) : (
               <ol aria-live="polite" className="space-y-3">
                 {timelineSteps.map((step) => {
                   const badgeStyle =
                     step.state === 'done'
-                      ? 'bg-emerald-800 text-white'
+                      ? 'bg-[#047857] text-white'
                       : step.state === 'active'
-                        ? 'bg-[#0F172A] text-white'
+                        ? 'bg-[#1D4ED8] text-white'
                         : step.state === 'escalated'
-                          ? 'bg-amber-800 text-white'
+                          ? 'bg-[#92400E] text-white'
                           : step.state === 'rejected'
-                            ? 'bg-red-800 text-white'
-                            : 'bg-slate-200 text-[#0F172A]';
+                            ? 'bg-[#B91C1C] text-white'
+                            : 'bg-[#0F172A] text-white';
                   const badgeText =
                     step.state === 'done'
-                      ? 'Done'
+                      ? 'Complete'
                       : step.state === 'active'
-                        ? 'Active'
+                        ? 'Current Step'
                         : step.state === 'escalated'
-                          ? 'Escalated'
+                          ? 'Needs Review'
                           : step.state === 'rejected'
                             ? 'Closed'
-                            : 'Queued';
+                            : 'Upcoming';
 
                   return (
                     <li
                       key={step.id}
-                      className="rounded-md border border-slate-300 bg-slate-50 p-3"
+                      className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-[#0F172A]">{step.title}</p>
-                        <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${badgeStyle}`}>
+                        <p className="text-sm font-bold text-[#0F172A]">{step.title}</p>
+                        <span className={`rounded px-2 py-0.5 text-xs font-bold ${badgeStyle}`}>
                           {badgeText}
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-slate-700">{step.detail}</p>
+                      <p className="mt-1 text-sm text-[#334155]">{step.detail}</p>
                     </li>
                   );
                 })}
