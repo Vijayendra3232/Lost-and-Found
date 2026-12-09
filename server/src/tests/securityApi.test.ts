@@ -203,4 +203,25 @@ describe('Security, /api/v1 Routes, Handover OTP & Demo Seeding', () => {
     const resolvedFound = await request(app).get(`/api/v1/reports/${foundId}`);
     expect(resolvedFound.body.report.status).toBe('RESOLVED');
   });
+
+  it('falls back cleanly when Firebase Storage bucket upload fails (404 bucket not provisioned)', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'laf-storage-fallback-'));
+    cleanupDirs.push(tmpDir);
+    const brokenBucket = {
+      name: 'missing-bucket.firebasestorage.app',
+      file: () => ({
+        save: async () => {
+          throw new Error('The specified bucket does not exist.');
+        },
+        download: async (): Promise<[Buffer]> => {
+          throw new Error('The specified bucket does not exist.');
+        },
+      }),
+    };
+    const storage = new StorageService(tmpDir, brokenBucket);
+    const saved = await storage.saveImage(TINY_PNG, 'image/png', 'rep-fallback-1');
+    expect(saved.ref.startsWith('inline://')).toBe(true);
+    const readBack = await storage.readImage(saved.ref);
+    expect(readBack).toEqual(TINY_PNG);
+  });
 });

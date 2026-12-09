@@ -61,6 +61,7 @@ export function createApp(deps: AppDependencies): express.Express {
         res.status(400).json({ error: err.message });
         return;
       }
+      console.error('[API Error]', err);
       res.status(500).json({ error: 'Internal server error' });
     },
   );

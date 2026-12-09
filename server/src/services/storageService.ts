@@ -20,6 +20,8 @@ export interface StoredImageResult {
   mimeType: string;
 }
 
+const MAX_INLINE_IMAGE_BYTES = 650 * 1024;
+
 export class StorageService {
   constructor(
     private readonly localUploadsDir: string,
@@ -31,15 +33,28 @@ export class StorageService {
     const objectName = `${reportId}-${randomUUID().slice(0, 8)}.${ext}`;
 
     if (this.firebaseBucket) {
-      const file = this.firebaseBucket.file(`reports/${objectName}`);
-      await file.save(buffer, {
-        contentType: mimeType,
-        resumable: false,
-      });
-      return {
-        ref: `gs://${this.firebaseBucket.name}/reports/${objectName}`,
-        mimeType,
-      };
+      try {
+        const file = this.firebaseBucket.file(`reports/${objectName}`);
+        await file.save(buffer, {
+          contentType: mimeType,
+          resumable: false,
+        });
+        return {
+          ref: `gs://${this.firebaseBucket.name}/reports/${objectName}`,
+          mimeType,
+        };
+      } catch (err) {
+        console.warn(
+          '[StorageService] Firebase bucket upload failed, falling back cleanly:',
+          err instanceof Error ? err.message : err,
+        );
+        if (buffer.length <= MAX_INLINE_IMAGE_BYTES) {
+          return {
+            ref: `inline://${buffer.toString('base64')}`,
+            mimeType,
+          };
+        }
+      }
     }
 
     await fs.mkdir(this.localUploadsDir, { recursive: true });
@@ -52,6 +67,10 @@ export class StorageService {
   }
 
   async readImage(ref: string): Promise<Buffer | null> {
+    if (ref.startsWith('inline://')) {
+      return Buffer.from(ref.slice('inline://'.length), 'base64');
+    }
+
     if (ref.startsWith('local://')) {
       const filename = path.basename(ref.slice('local://'.length));
       try {
@@ -62,12 +81,16 @@ export class StorageService {
     }
 
     if (ref.startsWith('gs://') && this.firebaseBucket) {
-      const withoutScheme = ref.slice('gs://'.length);
-      const slashIdx = withoutScheme.indexOf('/');
-      if (slashIdx === -1) return null;
-      const objectPath = withoutScheme.slice(slashIdx + 1);
-      const [data] = await this.firebaseBucket.file(objectPath).download();
-      return data;
+      try {
+        const withoutScheme = ref.slice('gs://'.length);
+        const slashIdx = withoutScheme.indexOf('/');
+        if (slashIdx === -1) return null;
+        const objectPath = withoutScheme.slice(slashIdx + 1);
+        const [data] = await this.firebaseBucket.file(objectPath).download();
+        return data;
+      } catch {
+        return null;
+      }
     }
 
     return null;
