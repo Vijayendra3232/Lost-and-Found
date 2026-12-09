@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@vis.gl/react-google-maps": "^1.5.2",
     "firebase": "^11.4.0",
     "lucide-react": "^0.483.0",
     "react": "^19.0.0",

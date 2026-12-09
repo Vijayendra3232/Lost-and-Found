@@ -1,6 +1,6 @@
 # Lost & Found Detective
 
-Privacy-first Lost & Found recovery platform powered by Google Gemini, Google Maps, and Firebase, built as a single-language TypeScript monorepo (`shared/`, `server/`, `client/`).
+Privacy-first Lost & Found recovery platform powered by Google Gemini and Firebase, built as a single-language TypeScript monorepo (`shared/`, `server/`, `client/`).
 
 ## Architecture & 6-Stage Autonomous Workflow
 
@@ -20,8 +20,6 @@ Privacy-first Lost & Found recovery platform powered by Google Gemini, Google Ma
 
 - **`@google/genai` (Gemini Flash Vision & Embeddings)**:
   - `server/src/services/geminiService.ts` (`analyzeItem`, `generateEmbedding`, `generateRawQuestions`, `evaluateRawAnswers`)
-- **Google Maps JavaScript API (`@vis.gl/react-google-maps`)**:
-  - `client/src/components/MapPicker.tsx` (pin-drop location picker and ~450m approximate zone display, with offline grid fallback when `VITE_GOOGLE_MAPS_API_KEY` is unset)
 - **Firebase Auth & Firestore Repository**:
   - `client/src/services/firebase.ts` (Google Sign-In with offline Demo Judge account switcher fallback)
   - `server/src/repositories/firestoreRepository.ts` (Firestore persistence adapter implementing `IRepository`, alongside local SQLite in `server/src/repositories/sqliteRepository.ts`)
@@ -47,7 +45,7 @@ Privacy-first Lost & Found recovery platform powered by Google Gemini, Google Ma
    npm install
    ```
 2. **Configure environment (optional for offline demo mode)**:
-   Copy `.env.example` to `.env` and set `GEMINI_API_KEY`, `VITE_GOOGLE_MAPS_API_KEY`, and Firebase credentials as needed. With no keys set, the server runs locally on SQLite (`better-sqlite3`), seeds 4 demo reports (`2 COLLEGE`, `2 PUBLIC`), and enables the Demo Judge switcher.
+   Copy `.env.example` to `.env` and set `GEMINI_API_KEY` and Firebase credentials as needed. With no keys set, the server runs locally on SQLite (`better-sqlite3`), seeds 4 demo reports (`2 COLLEGE`, `2 PUBLIC`), and enables the Demo Judge switcher.
 3. **Run development servers** (Express API on `:3001`, Vite client on `:5173`):
    ```bash
    npm run dev

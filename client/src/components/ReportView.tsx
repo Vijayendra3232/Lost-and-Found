@@ -477,7 +477,7 @@ export function ReportView({
           </div>
         </div>
 
-        {/* Right Column: Google Maps Pin-Picker + Submit */}
+        {/* Right Column: Coordinate Pin-Picker + Submit */}
         <div className="flex flex-col justify-between space-y-5 rounded-lg border-2 border-[#0F172A] bg-white p-5 lg:col-span-5">
           <div className="space-y-4">
             <div className="flex items-center gap-2 border-b border-slate-300 pb-3">

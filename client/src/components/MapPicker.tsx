@@ -1,8 +1,5 @@
-import { APIProvider, Map as GoogleMap, Marker } from '@vis.gl/react-google-maps';
 import { MapPin } from 'lucide-react';
 import type { PublicReportDTO } from '../types/api';
-
-const GOOGLE_MAPS_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim() || '';
 
 interface MapPickerProps {
   mode: 'pick' | 'zones';
@@ -28,48 +25,6 @@ export function MapPicker({
         }
       : { lat, lng };
 
-  if (GOOGLE_MAPS_KEY) {
-    return (
-      <div className="space-y-1.5">
-        <div className="h-64 w-full overflow-hidden rounded-md border-2 border-[#0F172A] bg-slate-100">
-          <APIProvider apiKey={GOOGLE_MAPS_KEY}>
-            <GoogleMap
-              defaultCenter={mapCenter}
-              center={mode === 'pick' ? { lat, lng } : undefined}
-              defaultZoom={13}
-              gestureHandling="greedy"
-              onClick={(ev) => {
-                if (mode === 'pick' && ev.detail.latLng && onPickLocation) {
-                  onPickLocation(
-                    Number(ev.detail.latLng.lat.toFixed(5)),
-                    Number(ev.detail.latLng.lng.toFixed(5)),
-                  );
-                }
-              }}
-            >
-              {mode === 'pick' && <Marker position={{ lat, lng }} title="Selected pin location" />}
-              {mode === 'zones' &&
-                reportsWithZones.map((r) => (
-                  <Marker
-                    key={r.id}
-                    position={{
-                      lat: r.approximateLocation!.lat,
-                      lng: r.approximateLocation!.lng,
-                    }}
-                    title={`${r.type.toUpperCase()} (${r.scope}): ${r.title} (~${r.approximateLocation!.radiusMeters}m zone)`}
-                  />
-                ))}
-            </GoogleMap>
-          </APIProvider>
-        </div>
-        <p className="text-xs font-medium text-slate-700">
-          Google Maps active. Public listings always round coordinates to a ~450m approximate zone.
-        </p>
-      </div>
-    );
-  }
-
-  // Offline / keyless fallback coordinate grid
   const centerLat = mode === 'zones' && reportsWithZones.length > 0 ? mapCenter.lat : 37.82;
   const centerLng = mode === 'zones' && reportsWithZones.length > 0 ? mapCenter.lng : -122.34;
   const spanLat = 0.14;
@@ -103,8 +58,8 @@ export function MapPicker({
         tabIndex={mode === 'pick' ? 0 : undefined}
         aria-label={
           mode === 'pick'
-            ? 'Interactive coordinate map picker. Click anywhere on the map grid to place a location pin.'
-            : 'Approximate recovery zones map'
+            ? 'Interactive coordinate grid picker. Click anywhere on the grid to place a location pin.'
+            : 'Approximate recovery zones grid'
         }
         onClick={handleCanvasClick}
         onKeyDown={(e) => {
@@ -131,7 +86,7 @@ export function MapPicker({
             </g>
           ))}
           <text x="4" y="9" fontSize="3.8" fill="#0F172A" fontWeight="bold">
-            Bay Area / Campus Grid (Set VITE_GOOGLE_MAPS_API_KEY for live Google Maps)
+            Approximate Recovery &amp; Coordinate Grid
           </text>
         </svg>
 
