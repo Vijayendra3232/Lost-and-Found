@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+server/.env
+client/.env
+data/
+uploads/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*

@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* Strict WCAG AA visible focus ring on all interactive controls */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* High-contrast light focus ring for controls placed directly on dark navy #0F172A surfaces */
+.dark-surface-control:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
