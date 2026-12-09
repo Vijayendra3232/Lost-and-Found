@@ -16,25 +16,28 @@ export function createAuthMiddleware(firebaseAuth: Auth | null) {
     _res: Response,
     next: NextFunction,
   ): Promise<void> {
-    const authHeader = req.header('authorization');
-    if (authHeader?.startsWith('Bearer ') && firebaseAuth) {
-      const token = authHeader.slice('Bearer '.length).trim();
-      try {
-        const decoded = await firebaseAuth.verifyIdToken(token);
-        req.user = {
-          uid: decoded.uid,
-          name: decoded.name || decoded.email || 'Verified User',
-          email: decoded.email || `${decoded.uid}@firebase.local`,
-          authMode: 'firebase',
-        };
-        next();
-        return;
-      } catch {
-        // Invalid token leaves req.user undefined
+    if (firebaseAuth) {
+      const authHeader = req.header('authorization');
+      if (authHeader?.startsWith('Bearer ')) {
+        const token = authHeader.slice('Bearer '.length).trim();
+        try {
+          const decoded = await firebaseAuth.verifyIdToken(token);
+          req.user = {
+            uid: decoded.uid,
+            name: decoded.name || decoded.email || 'Verified User',
+            email: decoded.email || `${decoded.uid}@firebase.local`,
+            authMode: 'firebase',
+          };
+        } catch {
+          // Invalid token leaves req.user undefined
+        }
       }
+      // Never accept x-demo-user-id spoofing when Firebase Auth is active
+      next();
+      return;
     }
 
-    // Fallback demo switcher for judges when running offline or without Firebase client credentials
+    // Offline/judge demo switcher only allowed when Firebase Auth is unconfigured
     const demoId = req.header('x-demo-user-id')?.trim();
     if (demoId && /^[a-zA-Z0-9_-]{2,64}$/.test(demoId)) {
       req.user = {

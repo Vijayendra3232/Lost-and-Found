@@ -1,6 +1,6 @@
 import express from 'express';
 import multer from 'multer';
-import { randomUUID } from 'node:crypto';
+import crypto, { randomUUID } from 'node:crypto';
 import type { IRepository } from '../repositories/repository.js';
 import type { IGeminiService } from '../services/geminiService.js';
 import type { StorageService } from '../services/storageService.js';
@@ -19,6 +19,7 @@ import {
   verifyImageToken,
 } from '../security/sanitizer.js';
 import {
+  analyzeItemSchema,
   confirmRecoveryOtpSchema,
   createReportSchema,
   listReportsQuerySchema,
@@ -28,6 +29,40 @@ import { requireAuth } from '../middleware/auth.js';
 import type { ItemReport, ReportScope } from '../types/domain.js';
 
 const ALLOWED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_OTP_FAILED_ATTEMPTS = 5;
+
+function hasValidImageMagicBytes(buffer: Buffer, mimeType: string): boolean {
+  if (mimeType === 'image/png') {
+    return (
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    );
+  }
+  if (mimeType === 'image/jpeg') {
+    return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (mimeType === 'image/webp') {
+    return (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
+function timingSafeOtpMatch(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -90,6 +125,7 @@ function mergeDistinctStrings(...groups: Array<readonly string[] | undefined>): 
 
 export function createApiV1Router(deps: ApiDeps): express.Router {
   const router = express.Router();
+  const otpFailedAttempts = new Map<string, number>();
 
   router.get('/health', (_req, res) => {
     res.json({
@@ -148,8 +184,17 @@ export function createApiV1Router(deps: ApiDeps): express.Router {
     upload.single('image'),
     async (req, res, next) => {
       try {
-        const rawDescription =
-          typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+        const parsed = analyzeItemSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten() });
+          return;
+        }
+        if (req.file && !hasValidImageMagicBytes(req.file.buffer, req.file.mimetype)) {
+          res.status(400).json({ error: 'Uploaded file signature does not match declared image type' });
+          return;
+        }
+
+        const rawDescription = parsed.data.description ?? '';
         if (!req.file && rawDescription.length < 3) {
           res.status(400).json({
             error: 'Provide an item photo or a brief description to auto-fill with Gemini.',
@@ -193,6 +238,12 @@ export function createApiV1Router(deps: ApiDeps): express.Router {
           });
           return;
         }
+        if (req.file && !hasValidImageMagicBytes(req.file.buffer, req.file.mimetype)) {
+          res.status(400).json({
+            error: 'Uploaded file signature does not match declared image type',
+          });
+          return;
+        }
 
         const data = parsed.data;
         const reportId = randomUUID();
@@ -208,10 +259,10 @@ export function createApiV1Router(deps: ApiDeps): express.Router {
         const resolvedTitle = data.title?.trim() || analysis.title;
         const resolvedCategory = data.category ?? analysis.category;
         const resolvedTags = mergeDistinctStrings(data.publicTags, analysis.publicTags).slice(0, 10);
-        const resolvedPrivateTraits = mergeDistinctStrings(
-          data.privateTraits,
-          analysis.privateTraits,
-        ).slice(0, 8);
+        const resolvedPrivateTraits =
+          !deps.geminiConfigured && data.privateTraits && data.privateTraits.length > 0
+            ? mergeDistinctStrings(data.privateTraits).slice(0, 8)
+            : mergeDistinctStrings(data.privateTraits, analysis.privateTraits).slice(0, 8);
 
         // 2. Call Gemini embedding model ONCE on report creation
         const embeddingInput = [
@@ -349,6 +400,8 @@ export function createApiV1Router(deps: ApiDeps): express.Router {
       }
 
       res.setHeader('Content-Type', report.imageMimeType || 'image/jpeg');
+      res.setHeader('Content-Security-Policy', "default-src 'none'");
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cache-Control', 'private, max-age=300');
       res.send(buffer);
     } catch (err) {
@@ -519,10 +572,20 @@ export function createApiV1Router(deps: ApiDeps): express.Router {
         return;
       }
 
-      if (parsed.data.otpCode !== recovery.otpCode) {
+      const priorFailures = otpFailedAttempts.get(recoveryId) ?? 0;
+      if (priorFailures >= MAX_OTP_FAILED_ATTEMPTS) {
+        res.status(429).json({
+          error: 'Too many failed OTP attempts for this recovery. Handover verification locked.',
+        });
+        return;
+      }
+
+      if (!timingSafeOtpMatch(parsed.data.otpCode, recovery.otpCode)) {
+        otpFailedAttempts.set(recoveryId, priorFailures + 1);
         res.status(400).json({ error: 'Incorrect 6-digit OTP code' });
         return;
       }
+      otpFailedAttempts.delete(recoveryId);
 
       const now = new Date().toISOString();
       const updated = await deps.repo.updateRecovery({

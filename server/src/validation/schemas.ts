@@ -30,6 +30,10 @@ export const submitVerificationSchema = z.object({
     .max(2000),
 });
 
+export const analyzeItemSchema = z.object({
+  description: z.string().trim().max(1500).optional(),
+});
+
 export const confirmRecoveryOtpSchema = z.object({
   otpCode: z
     .string()
