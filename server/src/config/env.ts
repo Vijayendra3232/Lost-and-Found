@@ -5,13 +5,21 @@ import { z } from 'zod';
 dotenv.config();
 dotenv.config({ path: path.resolve(process.cwd(), '..', '.env') });
 
+const isServerless = Boolean(
+  process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME,
+);
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   DATABASE_PATH: z
     .string()
     .trim()
     .min(1)
-    .default(path.resolve(process.cwd(), 'data', 'lost_and_found.db')),
+    .default(
+      isServerless
+        ? '/tmp/lost_and_found.db'
+        : path.resolve(process.cwd(), 'data', 'lost_and_found.db'),
+    ),
   PERSISTENCE_BACKEND: z.enum(['sqlite', 'firestore']).default('sqlite'),
   GEMINI_API_KEY: z
     .string()
@@ -48,7 +56,11 @@ const envSchema = z.object({
     .string()
     .trim()
     .min(1)
-    .default(path.resolve(process.cwd(), 'uploads')),
+    .default(
+      isServerless
+        ? '/tmp/uploads'
+        : path.resolve(process.cwd(), 'uploads'),
+    ),
 });
 
 export interface ServerConfig {
